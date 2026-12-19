@@ -15,7 +15,7 @@ vim.opt.rtp:prepend("~/path/to/jank.nvim")
 { dir = "~/path/to/jank.nvim", opts = {} }
 ```
 
-If you add it to the runtimepath yourself, run `:helptags ~/path/to/jank.nvim/doc` once so `:help jank` works.
+The help tags are built the first time the plugin loads.
 
 ## Commands
 

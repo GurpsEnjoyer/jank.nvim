@@ -3,6 +3,15 @@ if vim.g.loaded_jank then
 end
 vim.g.loaded_jank = true
 
+-- Build the help tags on first load (and after the docs change), so `:help
+-- jank` works however the plugin was installed. Fails silently if the plugin
+-- folder is read-only; a package manager has built the tags in that case.
+local doc = vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))) .. "/doc"
+local tags, txt = vim.uv.fs_stat(doc .. "/tags"), vim.uv.fs_stat(doc .. "/jank.txt")
+if txt and (not tags or tags.mtime.sec < txt.mtime.sec) then
+  pcall(vim.cmd.helptags, vim.fn.fnameescape(doc))
+end
+
 vim.api.nvim_create_user_command("OpenProject", function(cmd)
   require("jank").open(cmd.args ~= "" and cmd.args or nil, { force = cmd.bang })
 end, {
