@@ -1,0 +1,354 @@
+*jank.txt*  A language-agnostic, IDE-style project sidebar for Neovim
+
+                                                                        *jank*
+Jank opens a project in a sidebar next to the editor: a project tree and a
+list of open files, in stacked panels you can split and switch. It reads only
+the filesystem and git, so it works the same for every language. Pure Lua, no
+dependencies, Neovim 0.12+.
+
+==============================================================================
+CONTENTS                                                       *jank-contents*
+
+  1. Quick start ................................. |jank-quickstart|
+  2. Commands .................................... |jank-commands|
+  3. Default keys ................................ |jank-keys|
+  4. The sidebar and its panels .................. |jank-panels|
+  5. Editing files ............................... |jank-editing|
+  6. Folder settings (.jankfolder) ............... |jank-jankfolder|
+  7. Configuration ............................... |jank-config|
+  8. Git status .................................. |jank-git|
+  9. Highlight groups ............................ |jank-highlights|
+ 10. Lua API ..................................... |jank-api|
+ 11. Writing views ............................... |jank-views|
+ 12. Events ...................................... |jank-events|
+
+==============================================================================
+1. QUICK START                                               *jank-quickstart*
+
+Add the plugin folder to 'runtimepath' (or install it with any plugin
+manager), then run: >vim
+    :OpenProject
+<
+`setup()` is optional: >lua
+    require("jank").setup({ width = 36 })
+<
+Press `g?` in any panel to list its keys.
+
+==============================================================================
+2. COMMANDS                                                    *jank-commands*
+
+                                                                *:OpenProject*
+:OpenProject [path]     Open a project rooted at [path], or the current
+                        directory. While a project is open this only shows
+                        and focuses the sidebar.
+
+:OpenProject! [path]    Re-root the open project at [path].
+
+                                                               *:CloseProject*
+:CloseProject           Close the project and its sidebar.
+
+                                                               *:ProjectPanel*
+:ProjectPanel [view]    Show [view] ("tree" or "buffers") in the current
+                        panel. Asks which view when omitted.
+
+                                                          *:ProjectPanelSplit*
+:ProjectPanelSplit [view]
+                        Split the current panel and show [view] below it.
+
+                                                          *:ProjectPanelClose*
+:ProjectPanelClose      Close the current panel. Closing the last one hides
+                        the sidebar until |:OpenProject|.
+
+                                                               *:ProjectFocus*
+:ProjectFocus [view]    Jump to the panel showing [view] (default
+                        "buffers") with the cursor on the current file. From
+                        that panel, jump back to the editor. Mapped to
+                        <leader><Tab> by default.
+
+==============================================================================
+3. DEFAULT KEYS                                                    *jank-keys*
+
+Every key can be changed or turned off with the `keymaps` option, see
+|jank-config-keymaps|.
+
+Jank never shadows your own mappings: a default key is skipped when you have
+a global normal-mode mapping on it. Keys you set yourself are always mapped.
+
+                                                          *jank-keys-movement*
+Collapse and expand follow your movement keys. `{left}` is any key you map to
+`h` and `{right}` any key you map to `l`; without such mappings they are `h`
+and `l`. With `j` mapped to `h` and `;` mapped to `l`, `j` collapses and `;`
+expands. Up and down keep moving as usual. The arrow keys always work too.
+
+                                                              *jank-keys-tree*
+Project tree ~
+  <CR> o <2-LeftMouse>  Open file, or toggle directory
+  <C-x>                 Open in a horizontal split
+  <C-v>                 Open in a vertical split
+  <C-t>                 Open in a new tab
+  {right} <Right>       Expand directory
+  {left} <Left>         Collapse directory, or go to the parent
+  W                     Collapse all directories
+  a                     Create a file here (end the name with / for a
+                        directory; missing parent directories are created)
+  A                     Create a file or directory in the project root
+  r                     Rename
+  d                     Delete (asks first; directories are recursive)
+  c                     Mark to copy
+  x                     Mark to move
+  p                     Paste the marked entry into this directory
+  <Esc>                 Clear the mark
+  H                     Show or hide dot files for this session
+  I                     Show or hide gitignored files for this session
+  R                     Refresh
+  q                     Close the project
+
+                                                           *jank-keys-buffers*
+Open files ~
+  <CR> o <2-LeftMouse>  Show the file in the editor
+  <C-x> <C-v> <C-t>     Open in a split, vertical split or tab
+  d                     Close the file (asks before discarding changes)
+  q                     Close the project
+
+                                                             *jank-keys-panel*
+Every panel ~
+  S                     Split the panel and pick a view for the new one
+  V                     Change what this panel shows
+  X                     Close this panel
+  g?                    Show this panel's keys
+
+                                                            *jank-keys-global*
+Anywhere, while a project is open ~
+  <leader><Tab>         Jump to the open files list, or back (|:ProjectFocus|)
+
+==============================================================================
+4. THE SIDEBAR AND ITS PANELS                                    *jank-panels*
+
+The sidebar is a column of panels. Each panel shows one view:
+
+  tree        The project tree. Directories sort first. The project root is
+              shown in the panel's header.
+  buffers     The open files, alphabetically by name, each followed by its
+              folder. `[+]` marks unsaved changes.
+
+By default the tree sits above the open files (|jank-config-panels|). Every
+panel but the top one keeps its height when the editor is split, closed or
+resized; resize a panel yourself and that becomes its height. Every tab shows
+the same panels.
+
+Panels can't be replaced by another buffer. A command that would show
+another buffer in a panel runs in the editor instead and moves focus there:
+|:edit|, |:enew|, |:buffer|, |:bnext|, |CTRL-^|, |gf|, tag jumps, quickfix and
+location list jumps, |CTRL-O|, |:terminal|, file pickers and so on. `:e` with
+no file name, in a panel, reloads the editor's file.
+
+==============================================================================
+5. EDITING FILES                                                *jank-editing*
+
+Files open in the editing window (the last used window outside the sidebar),
+replacing what it shows. They don't open in new tabs.
+
+|:q| in the last editing window closes the file, not the window, and shows
+the file you viewed before it, with the cursor where you left it.
+- |:q| on the last open file leaves an empty editor.
+- |:q| on the empty editor quits Neovim.
+- A file with unsaved changes stays open (E37) unless you use |:q!|.
+- When the editing area is split, |:q| closes that split as usual.
+
+==============================================================================
+6. FOLDER SETTINGS (.jankfolder)                             *jank-jankfolder*
+
+A `.jankfolder` file can sit in any folder of the project. Jank never creates
+one. Like `.gitignore`, it applies to its folder and every folder below it,
+and a file in a deeper folder overrides the ones above it. >ini
+    [settings]
+    show_hidden = false
+    show_gitignored = true
+
+    [ignore]
+    build/
+    *.tmp
+    !keep.tmp
+<
+[settings]      Per-folder options as `key = value`: `show_hidden` and
+                `show_gitignored`. Values are layered: setup(), then each
+                `.jankfolder` from the root down. `H` and `I` override all of
+                them for the session.
+
+[ignore]        Files and directories to hide from the tree, as
+                gitignore-style patterns relative to the file's folder: `*`,
+                `?`, `**`, `[abc]`, a trailing `/` for directories only, a
+                leading `!` to show again. Patterns from parent folders still
+                apply below them.
+
+A `.jankfolder` file is always shown in the tree, even with hidden or
+gitignored files hidden, unless an [ignore] pattern matches it. Files are
+re-read when they change. Lines starting with `#` or `;` are comments.
+
+==============================================================================
+7. CONFIGURATION                                                 *jank-config*
+
+                                                                *jank.setup()*
+jank.setup({opts})
+    Optional. May be called again at any time, even with a project open;
+    changes apply immediately. Defaults:
+
+                                                    *jank-config-side*
+    side = "left"           Side of the sidebar: "left" or "right".
+                                                    *jank-config-width*
+    width = 30              Sidebar width in columns.
+                                                    *jank-config-show_hidden*
+    show_hidden = true      Show dot files. See |jank-jankfolder|.
+                                                    *jank-config-show_gitignored*
+    show_gitignored = false Show gitignored files, dimmed.
+                                                    *jank-config-highlight_current*
+    highlight_current = true
+                            Highlight the current file in the tree.
+                                                    *jank-config-reveal_current*
+    reveal_current = true   Expand the tree to the current file.
+                                                    *jank-config-panels*
+    panels = { "tree", { view = "buffers", height = 10 } }
+                            Panels from top to bottom: a view name, or
+                            { view = name, height = rows }.
+                                                    *jank-config-root_markers*
+    root_markers = false    A list such as { ".git" } finds the project root
+                            from the given path with |vim.fs.root()|.
+                                                    *jank-config-icons*
+    icons = "unicode"       "unicode" (▸ ▾), "nerd" (Nerd Font file icons,
+                            needs a Nerd Font), "ascii" (+ -) or false.
+                                                    *jank-config-icon_overrides*
+    icon_overrides = {
+      directory = {},       { open = "", closed = "" }
+      file = nil,           { icon = "", color = "#rrggbb" } ("nerd" only)
+      extensions = {},      [ext] = { icon = "", color = "#rrggbb" }
+      filenames = {},       [name] = { icon = "", color = "#rrggbb" }
+    }
+                                                    *jank-config-git*
+    git = {
+      enabled = true,       Git markers, inside a git work tree only.
+      symbols = { conflict = "!", modified = "M", added = "A",
+                  renamed = "R", untracked = "?", directory = "●" },
+      colors = {},          e.g. { unstaged = "#e5c07b" }; keys: conflict,
+                            unstaged, staged, untracked, ignored.
+    }
+                                                    *jank-config-keymaps*
+    keymaps = {             Groups `global`, `panel`, `tree`, `buffers`.
+                            Each action takes a key, a list of keys, or
+                            false. "{left}" / "{right}" mean your own
+                            movement keys (|jank-keys-movement|). Example: >lua
+        keymaps = {
+          tree = { refresh = false, expand = { ";" } },
+          global = { focus_open_files = "<leader>o" },
+        }
+<                           Action names are listed in |jank-keys| and
+                            |jank-actions|.
+    }
+
+==============================================================================
+8. GIT STATUS                                                       *jank-git*
+
+Inside a git work tree, a marker column on the right shows each file's state:
+  M  yellow   unstaged change          M  green   staged change
+  A  green    staged new file          R  green   staged rename
+  ?  grey     untracked                !  red     conflict
+Directories show `●` in the colour of the most important change inside them
+(conflict, then unstaged, staged, untracked). Gitignored entries are dimmed.
+Status refreshes on file changes, save and focus.
+
+==============================================================================
+9. HIGHLIGHT GROUPS                                       *jank-highlights*
+
+Each is linked to a standard group, so colour schemes can override it.
+  JankRoot (Title)              JankHeader (Title)
+  JankDirectory (Directory)     JankFile (Normal)
+  JankSymlink (Underlined)      JankFolderIcon (Directory)
+  JankFileIcon (Normal)         JankCurrent (Special)
+  JankMarked (Visual)           JankIgnored (Comment)
+  JankBufferDir (Comment)       JankModified (WarningMsg)
+  JankGitConflict (DiagnosticError)
+  JankGitUnstaged (DiagnosticWarn)
+  JankGitStaged (DiagnosticOk)
+  JankGitUntracked (Comment)
+
+==============================================================================
+10. LUA API                                                         *jank-api*
+
+>lua
+    local jank = require("jank")
+<
+                                                                 *jank.open()*
+jank.open({path}, {opts})   Open a project. {opts}.force re-roots an open one.
+                                                                *jank.close()*
+jank.close()                Close the project.
+                                                              *jank.is_open()*
+jank.is_open()              Whether a project is open.
+                                                                  *jank.get()*
+jank.get()                  The open project: { root, tree, git, current,
+                            mark }, or nil.
+                                                                   *jank.on()*
+jank.on({event}, {fn})      Subscribe to |jank-events|. Returns a function
+                            that unsubscribes.
+                                                         *jank.register_view()*
+jank.register_view({name}, {view})
+                            Add a view panels can show (|jank-views|).
+                                                           *jank.split_panel()*
+jank.split_panel({view})    Like |:ProjectPanelSplit|.
+                                                        *jank.set_panel_view()*
+jank.set_panel_view({view}) Like |:ProjectPanel|.
+                                                           *jank.close_panel()*
+jank.close_panel()          Like |:ProjectPanelClose|.
+                                                            *jank.focus_view()*
+jank.focus_view({view})     Like |:ProjectFocus|.
+
+                                                    *jank-actions* *jank.actions*
+`jank.actions.{name}(node_or_path)` runs a tree action. The argument is a tree
+node, an absolute path, or nil for the project root.
+
+  *jank.actions.open()*           open(target, how)  how: "edit", "split",
+                                  "vsplit", "tab"
+  *jank.actions.open_split()*     open_split(target)
+  *jank.actions.open_vsplit()*    open_vsplit(target)
+  *jank.actions.open_tab()*       open_tab(target)
+  *jank.actions.expand()*         expand(target)
+  *jank.actions.collapse()*       collapse(target)
+  *jank.actions.toggle()*         toggle(target)
+  *jank.actions.collapse_all()*   collapse_all()
+  *jank.actions.create()*         create(target)
+  *jank.actions.create_root()*    create_root()
+  *jank.actions.rename()*         rename(target)
+  *jank.actions.delete()*         delete(target)
+  *jank.actions.copy()*           copy(target)
+  *jank.actions.cut()*            cut(target)
+  *jank.actions.paste()*          paste(target)
+  *jank.actions.clear_mark()*     clear_mark()
+  *jank.actions.toggle_hidden()*  toggle_hidden()
+  *jank.actions.toggle_gitignored()* toggle_gitignored()
+  *jank.actions.refresh()*        refresh()
+  *jank.actions.close_project()*  close_project()
+  *jank.actions.open_buffer()*    open_buffer(bufnr, how)
+  *jank.actions.close_buffer()*   close_buffer(bufnr, force)
+
+==============================================================================
+11. WRITING VIEWS                                                 *jank-views*
+
+Other plugins can add views that panels show: >lua
+    require("jank").register_view("todo", {
+      title = "Todo",
+      keymap_group = "todo",            -- keys from config.keymaps.todo
+      descriptions = { open = "Open" }, -- action -> description
+      action = function(action, win) end,
+      render = function(buf) end,       -- fill the (nofile) buffer
+      header = function() return "%#JankHeader# Todo" end, -- winbar
+      line_of = function(bufnr) end,    -- optional, for :ProjectFocus
+      attach = function(ctx) end,       -- ctx.refresh(), ctx.wins(), ctx.win()
+    })
+<
+==============================================================================
+12. EVENTS                                                       *jank-events*
+
+`jank.on(event, fn)` events: `opened`, `closed`, `changed`, `show`, `focus`,
+`open_file`, `close_buffer`. `opened`, `closed` and `changed` also fire
+|User| autocmds `JankOpened`, `JankClosed` and `JankChanged`, with
+`data.root`.
+
+ vim:tw=78:ts=8:ft=help:norl:
