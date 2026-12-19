@@ -2,6 +2,7 @@
 --   nvim --headless -u NONE -l tests/run.lua
 
 vim.opt.rtp:prepend(vim.fn.getcwd())
+vim.fn.delete(vim.fn.getcwd() .. "/doc/tags") -- loading the plugin must build them
 vim.cmd("runtime plugin/jank.lua")
 
 local pt = require("jank")
@@ -556,8 +557,7 @@ pt.setup({})
 wait(50)
 check("default h/l without remaps", (tmap("h") or ""):match("Collapse") ~= nil and (tmap("l") or ""):match("Expand") ~= nil)
 
--- help docs
-vim.cmd("helptags " .. vim.fn.getcwd() .. "/doc")
+-- help docs (tags built by plugin/jank.lua)
 for _, tag in ipairs({ "jank", "jank-keys", ":OpenProject", ":ProjectFocus", "jank.setup()", "jank-jankfolder", "jank-config-show_hidden", "jank.actions.rename()" }) do
   local ok = pcall(vim.cmd, "help " .. tag)
   check(":help " .. tag, ok)
