@@ -36,7 +36,7 @@ The help tags are built the first time the plugin loads.
 - **Open files:** listed alphabetically by name. `<CR>` shows a file and `d` closes it.
 - **Editing:** files open in the editing window, never in new tabs. `:q` closes the file and shows the previous one where you left it. `:q` on the last file leaves an empty editor, and `:q` there quits.
 - **Commands in the sidebar** that would switch its buffer (`:e`, `:b`, `gf`, tag and quickfix jumps, `<C-o>`, `:terminal` and so on) run in the editor instead.
-- **Your keys:** default keys never shadow your own mappings. In the tree, your own left and right movement keys collapse and expand (with `j`→`h` and `;`→`l` mapped, that's `j` and `;`).
+- **Your keys:** default keys never shadow your own mappings. In the tree, your own left and right movement keys collapse and expand (with `j`→`h` and `;`→`l` mapped, that's `j` and `;`). Expanding a file opens it.
 - **Source control:** `<leader>sc` opens a floating list of conflicts, staged, changed and untracked files. `s` stages, `u` unstages, `c` commits, `d` shows a side-by-side diff and `<CR>` opens the file. On a conflict, `d` opens a merge view with our side, the file and their side; `<leader>co`, `<leader>ct` and `<leader>cb` take ours, theirs or both.
 - **`.jankfolder`:** an optional file in any folder, like `.gitignore`:
 

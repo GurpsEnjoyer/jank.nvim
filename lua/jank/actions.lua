@@ -79,10 +79,14 @@ function M.open_tab(arg)
   M.open(arg, "tab")
 end
 
+--- Expand a directory, or open a file in the editor.
 function M.expand(arg)
   local node = resolve(arg)
-  if not node or node.type ~= "directory" then
+  if not node then
     return
+  end
+  if node.type ~= "directory" then
+    return M.open(node)
   end
   project.load(node)
   node.expanded = true
@@ -110,8 +114,7 @@ function M.toggle(arg)
     return
   end
   if node.expanded then
-    node.expanded = false
-    project.changed()
+    M.collapse(node)
   else
     M.expand(node)
   end
