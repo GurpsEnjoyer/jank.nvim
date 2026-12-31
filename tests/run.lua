@@ -188,18 +188,18 @@ wait(50)
 bl = buffer_lines()
 check("open files sorted alphabetically", vim.deep_equal(bl, { "  a.lua", "  b.txt", "  long.txt", "  main.zig  src/" }), bl)
 
--- <leader><Tab> jumps to the open files list on the current file, and back
+-- <leader><leader> jumps to the open files list on the current file, and back
 vim.g.mapleader = " "
 pt.setup({})
 wait(50)
 local from = vim.api.nvim_get_current_win()
-vim.api.nvim_feedkeys(vim.keycode("<Space><Tab>"), "mx", false)
+vim.api.nvim_feedkeys(vim.keycode("<Space><Space>"), "mx", false)
 wait(50)
-check("<leader><Tab> focuses open files", vim.api.nvim_get_current_win() == view.win("buffers"))
+check("<leader><leader> focuses open files", vim.api.nvim_get_current_win() == view.win("buffers"))
 check("cursor on current file", vim.api.nvim_get_current_line() == "  a.lua", vim.api.nvim_get_current_line())
-vim.api.nvim_feedkeys(vim.keycode("<Space><Tab>"), "mx", false)
+vim.api.nvim_feedkeys(vim.keycode("<Space><Space>"), "mx", false)
 wait(50)
-check("<leader><Tab> again goes back", vim.api.nvim_get_current_win() == from)
+check("<leader><leader> again goes back", vim.api.nvim_get_current_win() == from)
 vim.cmd("bdelete " .. root .. "/src/main.zig")
 vim.cmd("buffer " .. root .. "/b.txt")
 vim.cmd("bdelete " .. root .. "/a.lua")

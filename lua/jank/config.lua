@@ -54,7 +54,7 @@ M.defaults = {
   keymaps = {
     --- Global normal-mode keys, set while a project is open.
     global = {
-      focus_open_files = "<leader><Tab>", -- jump to the open files list (again: back)
+      focus_open_files = "<leader><leader>", -- jump to the open files list (again: back)
     },
     --- Keys in every panel.
     panel = {
