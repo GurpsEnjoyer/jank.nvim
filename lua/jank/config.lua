@@ -41,6 +41,7 @@ M.defaults = {
       conflict = "!",
       modified = "M",
       added = "A",
+      deleted = "D",
       renamed = "R",
       untracked = "?",
       directory = "●",
@@ -55,6 +56,7 @@ M.defaults = {
     --- Global normal-mode keys, set while a project is open.
     global = {
       focus_open_files = "<leader><leader>", -- jump to the open files list (again: back)
+      source_control = "<leader>sc", -- open the source control window (again: close)
     },
     --- Keys in every panel.
     panel = {
@@ -93,6 +95,35 @@ M.defaults = {
       open_tab = "<C-t>",
       close = "d",
       close_project = "q",
+    },
+    --- Source control window.
+    source_control = {
+      open = { "<CR>", "o" },
+      diff = "d", -- side-by-side diff, or the merge view for a conflict
+      stage = "s", -- on a heading: the whole section
+      unstage = "u",
+      stage_all = "S",
+      unstage_all = "U",
+      commit = "c",
+      refresh = "R",
+      close = { "q", "<Esc>" },
+    },
+    --- Commit message window. Writing it (:w) commits too.
+    commit = {
+      submit = "<CR>",
+      cancel = "q",
+    },
+    --- The read-only sides of a diff.
+    diff = {
+      close = "q",
+    },
+    --- The file being merged, while the merge view is open.
+    merge = {
+      take_ours = "<leader>co",
+      take_theirs = "<leader>ct",
+      take_both = "<leader>cb",
+      next_conflict = "]x",
+      previous_conflict = "[x",
     },
   },
 }

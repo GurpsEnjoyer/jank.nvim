@@ -3,6 +3,7 @@
 local actions = require("jank.actions")
 local buffers = require("jank.buffers")
 local config = require("jank.config")
+local draw = require("jank.view.draw")
 local highlights = require("jank.highlights")
 local icons = require("jank.icons")
 local project = require("jank.project")
@@ -119,7 +120,7 @@ function V.render(buf)
     end
     if git_on then
       local s = p.git:file_status(path)
-      if s and not s.deleted then
+      if s and s.letter ~= "deleted" then
         if #chunks > 0 then
           table.insert(chunks, { " " })
         end
@@ -135,16 +136,7 @@ function V.render(buf)
     table.insert(marks, { 0, 0, #lines[1], "Comment" })
   end
 
-  vim.bo[buf].modifiable = true
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-  vim.bo[buf].modifiable = false
-  vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
-  for _, m in ipairs(marks) do
-    vim.api.nvim_buf_set_extmark(buf, ns, m[1], m[2], { end_col = m[3], hl_group = m[4], priority = 100 })
-  end
-  for row, chunks in pairs(virt) do
-    vim.api.nvim_buf_set_extmark(buf, ns, row, 0, { virt_text = chunks, virt_text_pos = "right_align" })
-  end
+  draw(buf, ns, lines, marks, virt)
 
   for w, b in pairs(cursors) do
     for l, lb in pairs(line_bufs) do

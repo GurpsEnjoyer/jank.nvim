@@ -75,6 +75,12 @@ function M.focus_view(view)
   require("jank.view").focus_view(view or "buffers")
 end
 
+--- Open the source control window, or close it when it is open.
+function M.source_control()
+  load()
+  require("jank.view.source_control").toggle()
+end
+
 --- Close the current sidebar panel.
 function M.close_panel()
   load()

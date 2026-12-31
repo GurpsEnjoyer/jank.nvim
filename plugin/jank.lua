@@ -44,3 +44,7 @@ end, { desc = "Close the current sidebar panel" })
 vim.api.nvim_create_user_command("ProjectFocus", function(cmd)
   require("jank").focus_view(cmd.args ~= "" and cmd.args or "buffers")
 end, { nargs = "?", complete = complete_views, desc = "Jump to a sidebar view (default: open files), or back" })
+
+vim.api.nvim_create_user_command("ProjectSourceControl", function()
+  require("jank").source_control()
+end, { desc = "Open or close the source control window" })

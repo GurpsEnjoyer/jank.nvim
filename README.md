@@ -2,7 +2,7 @@
 
 A language-agnostic, IDE-style project sidebar for Neovim 0.12+. Pure Lua, no dependencies.
 
-The sidebar shows a project tree and your open files in stacked panels that you can split and switch. Jank reads only the filesystem and git.
+The sidebar shows a project tree and your open files in stacked panels that you can split and switch. A source control window handles staging, committing and merging. Jank needs only the filesystem and git.
 
 Full documentation: `:help jank` (key list: `:help jank-keys`, or press `g?` in any panel).
 
@@ -28,6 +28,7 @@ The help tags are built the first time the plugin loads.
 | `:ProjectPanelSplit [view]` | Split the current panel and show a view below it. |
 | `:ProjectPanelClose` | Close the current panel. |
 | `:ProjectFocus [view]` | Jump to the open files list (or a view) on the current file, or back. Mapped to `<leader><leader>`. |
+| `:ProjectSourceControl` | Open or close the source control window. Mapped to `<leader>sc`. |
 
 ## Highlights
 
@@ -36,6 +37,7 @@ The help tags are built the first time the plugin loads.
 - **Editing:** files open in the editing window, never in new tabs. `:q` closes the file and shows the previous one where you left it. `:q` on the last file leaves an empty editor, and `:q` there quits.
 - **Commands in the sidebar** that would switch its buffer (`:e`, `:b`, `gf`, tag and quickfix jumps, `<C-o>`, `:terminal` and so on) run in the editor instead.
 - **Your keys:** default keys never shadow your own mappings. In the tree, your own left and right movement keys collapse and expand (with `j`→`h` and `;`→`l` mapped, that's `j` and `;`).
+- **Source control:** `<leader>sc` opens a floating list of conflicts, staged, changed and untracked files. `s` stages, `u` unstages, `c` commits, `d` shows a side-by-side diff and `<CR>` opens the file. On a conflict, `d` opens a merge view with our side, the file and their side; `<leader>co`, `<leader>ct` and `<leader>cb` take ours, theirs or both.
 - **`.jankfolder`:** an optional file in any folder, like `.gitignore`:
 
   ```ini

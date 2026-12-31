@@ -71,6 +71,34 @@ function M.map(buf, keys, fn, desc)
   end
 end
 
+--- Map every action of a `config.keymaps` group in `buf` to `run(action)`.
+---@param descriptions table<string, string> action -> description
+function M.bind(buf, resolve, group, descriptions, run)
+  for action, desc in pairs(descriptions) do
+    M.map(buf, resolve(group, action), function()
+      run(action)
+    end, desc)
+  end
+end
+
+--- List the keys of some groups.
+---@param groups { [1]: string, [2]: table<string, string> }[] group, descriptions
+function M.show_help(title, groups)
+  local resolve = M.resolver()
+  local out = { "Jank keymaps (" .. title .. "), see :help jank-keys" }
+  for _, g in ipairs(groups) do
+    local actions = vim.tbl_keys(g[2])
+    table.sort(actions)
+    for _, action in ipairs(actions) do
+      local keys = resolve(g[1], action)
+      if #keys > 0 then
+        table.insert(out, ("  %-16s %s"):format(table.concat(keys, " "), g[2][action]))
+      end
+    end
+  end
+  vim.api.nvim_echo({ { table.concat(out, "\n") } }, false, {})
+end
+
 --- Remove Jank's mappings (buffer-local when `buf` is given, else global).
 function M.clear(buf)
   local maps = buf and vim.api.nvim_buf_get_keymap(buf, "n") or vim.api.nvim_get_keymap("n")

@@ -2,6 +2,7 @@
 
 local actions = require("jank.actions")
 local config = require("jank.config")
+local draw = require("jank.view.draw")
 local highlights = require("jank.highlights")
 local icons = require("jank.icons")
 local project = require("jank.project")
@@ -121,31 +122,18 @@ function V.render(buf)
       if node.type == "directory" then
         local k = p.git:dir_status(node.path)
         if k then
-          virt[#lines] = { syms.directory, highlights.git[k] }
+          virt[row] = { { syms.directory, highlights.git[k] } }
         end
       else
         local s = p.git:file_status(node.path)
-        if s and not s.deleted then
-          virt[#lines] = { syms[s.letter], highlights.git[s.kind] }
+        if s and s.letter ~= "deleted" then
+          virt[row] = { { syms[s.letter], highlights.git[s.kind] } }
         end
       end
     end
   end
 
-  vim.bo[buf].modifiable = true
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-  vim.bo[buf].modifiable = false
-  vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
-  for _, m in ipairs(marks) do
-    vim.api.nvim_buf_set_extmark(buf, ns, m[1], m[2], { end_col = m[3], hl_group = m[4], priority = 100 })
-  end
-  for line, v in pairs(virt) do
-    vim.api.nvim_buf_set_extmark(buf, ns, line - 1, 0, {
-      virt_text = { { v[1], v[2] } },
-      virt_text_pos = "right_align",
-      hl_mode = "combine",
-    })
-  end
+  draw(buf, ns, lines, marks, virt)
 
   for w, path in pairs(cursors) do
     local l = path and line_of(path)
