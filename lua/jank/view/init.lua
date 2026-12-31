@@ -1,8 +1,8 @@
 ---@mod jank.view Sidebar
 --- A side column of stacked panels. Each panel is a window showing one view
 --- ("tree", "buffers", or any view registered with `register()`). Panels can
---- be split and switched to another view independently. This is the only
---- layer that touches windows. The sidebar shows in every tabpage.
+--- be split and switched to another view independently. The sidebar shows in
+--- every tabpage but the diff one.
 ---
 --- A view is a table:
 ---   title          string shown when picking a view
@@ -21,6 +21,7 @@ local editor = require("jank.view.editor")
 local highlights = require("jank.highlights")
 local keymaps = require("jank.view.keymaps")
 local project = require("jank.project")
+local source_control = require("jank.view.source_control")
 
 local M = {}
 
@@ -165,26 +166,6 @@ end
 
 -- Keymaps ------------------------------------------------------------------------
 
-local function show_help(name)
-  local resolve = keymaps.resolver()
-  local out = { "Jank keymaps (" .. views[name].title .. "), see :help jank-keys" }
-  local function add(group, descriptions)
-    local actions = vim.tbl_keys(descriptions)
-    table.sort(actions)
-    for _, action in ipairs(actions) do
-      local keys = resolve(group, action)
-      if #keys > 0 then
-        table.insert(out, ("  %-16s %s"):format(table.concat(keys, " "), descriptions[action]))
-      end
-    end
-  end
-  if views[name].keymap_group then
-    add(views[name].keymap_group, views[name].descriptions or {})
-  end
-  add("panel", panel_descriptions)
-  vim.api.nvim_echo({ { table.concat(out, "\n") } }, false, {})
-end
-
 local panel_actions = {
   split = function()
     M.split()
@@ -194,6 +175,12 @@ local panel_actions = {
   end,
   close = function()
     M.close_panel()
+  end,
+  help = function(view)
+    keymaps.show_help(view.title, {
+      { view.keymap_group, view.descriptions or {} },
+      { "panel", panel_descriptions },
+    })
   end,
 }
 
@@ -206,18 +193,13 @@ local function apply_keymaps(name)
   local resolve = keymaps.resolver()
   local view = views[name]
   if view.keymap_group then
-    for action, desc in pairs(view.descriptions or {}) do
-      keymaps.map(buf, resolve(view.keymap_group, action), function()
-        view.action(action, vim.api.nvim_get_current_win())
-      end, desc)
-    end
+    keymaps.bind(buf, resolve, view.keymap_group, view.descriptions or {}, function(action)
+      view.action(action, vim.api.nvim_get_current_win())
+    end)
   end
-  for action, desc in pairs(panel_descriptions) do
-    local fn = action == "help" and function()
-      show_help(name)
-    end or panel_actions[action]
-    keymaps.map(buf, resolve("panel", action), fn, desc)
-  end
+  keymaps.bind(buf, resolve, "panel", panel_descriptions, function(action)
+    panel_actions[action](view)
+  end)
 end
 
 local global_actions = {
@@ -226,6 +208,10 @@ local global_actions = {
     fn = function()
       M.focus_view("buffers")
     end,
+  },
+  source_control = {
+    desc = "Open or close the source control window",
+    fn = source_control.toggle,
   },
 }
 
@@ -610,7 +596,7 @@ local function setup_autocmds()
   au("TabEnter", {
     callback = function()
       vim.schedule(function()
-        if project.is_open() and not user_hidden then
+        if project.is_open() and not user_hidden and not vim.t.jank_no_sidebar then
           M.show(false)
         end
       end)

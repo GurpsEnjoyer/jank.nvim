@@ -1,6 +1,6 @@
 ---@mod jank.git Git status service
 --- Runs `git status --porcelain=v2 -z` asynchronously and answers status
---- queries by absolute path.
+--- queries by absolute path. Also stages, unstages and commits.
 
 local fs = require("jank.fs")
 
@@ -11,8 +11,13 @@ M.priority = { untracked = 1, staged = 2, unstaged = 3, conflict = 4 }
 
 ---@class JankGitStatus
 ---@field kind "conflict"|"unstaged"|"staged"|"untracked"
----@field letter "conflict"|"modified"|"added"|"renamed"|"untracked" symbol key
----@field deleted boolean?
+---@field letter "conflict"|"modified"|"added"|"deleted"|"renamed"|"untracked" symbol key
+
+--- One line of `git status`. A file with staged and unstaged changes has one of each.
+---@class JankGitChange: JankGitStatus
+---@field path string absolute path
+---@field rel string path from the work tree root; ends with "/" for untracked directories
+---@field orig string? previous path (from the work tree root) of a renamed file
 
 local Git = {}
 Git.__index = Git
@@ -24,6 +29,8 @@ function M.new(root, on_update)
     on_update = on_update,
     toplevel = nil, -- nil until detected; false if not a git work tree
     gitdir = nil,
+    branch = nil, -- { name, ahead, behind }
+    changes = {}, ---@type JankGitChange[]
     files = {},
     dirs = {},
     ignored = {},
@@ -49,7 +56,7 @@ function Git:start()
       end
       if res.code ~= 0 then
         self.toplevel = false
-        return
+        return self.on_update()
       end
       local lines = vim.split(vim.trim(res.stdout), "\n")
       self.toplevel = vim.fs.normalize(lines[1])
@@ -101,6 +108,7 @@ function Git:_run()
     self.toplevel,
     "status",
     "--porcelain=v2",
+    "--branch",
     "-z",
     "--ignored=traditional",
     "--untracked-files=normal",
@@ -133,25 +141,23 @@ local function after_fields(rec, n)
   return rec:sub(pos)
 end
 
---- Classify an XY pair from a "1" or "2" record.
----@return JankGitStatus
+local letters = { A = "added", C = "added", D = "deleted", R = "renamed" }
+
+--- Statuses for an XY pair from a "1" or "2" record: X is staged, Y is not.
+---@return JankGitStatus[]
 local function classify(xy)
-  local x, y = xy:sub(1, 1), xy:sub(2, 2)
-  if y == "M" or y == "T" then
-    return { kind = "unstaged", letter = "modified" }
-  elseif y == "D" then
-    return { kind = "unstaged", letter = "modified", deleted = true }
-  elseif x == "A" or x == "C" or y == "A" then
-    return { kind = "staged", letter = "added" }
-  elseif x == "R" then
-    return { kind = "staged", letter = "renamed" }
-  elseif x == "D" then
-    return { kind = "staged", letter = "modified", deleted = true }
+  local out = {}
+  for i, kind in ipairs({ "staged", "unstaged" }) do
+    local c = xy:sub(i, i)
+    if c ~= "." then
+      table.insert(out, { kind = kind, letter = letters[c] or "modified" })
+    end
   end
-  return { kind = "staged", letter = "modified" }
+  return out
 end
 
 function Git:_parse(out)
+  local branch, changes = {}, {}
   local files, dirs, ignored, untracked_dirs = {}, {}, {}, {}
   local top = self.toplevel
   local records = vim.split(out, "\0", { plain = true })
@@ -174,44 +180,47 @@ function Git:_parse(out)
     end
   end
 
+  local function add(rel, status, orig)
+    local p = abs((rel:gsub("/$", "")))
+    table.insert(changes, vim.tbl_extend("error", { path = p, rel = rel, orig = orig }, status))
+    if rel:sub(-1) == "/" then
+      untracked_dirs[p] = true
+      dirs[p] = "untracked"
+    elseif not files[p] or M.priority[status.kind] > M.priority[files[p].kind] then
+      files[p] = status
+    end
+    mark_parents(p, status.kind)
+  end
+
   local i = 1
   while i <= #records do
     local rec = records[i]
     local t = rec:sub(1, 1)
-    local status, path
     if t == "1" then
-      path = after_fields(rec, 8)
-      status = classify(rec:sub(3, 4))
-    elseif t == "2" then
-      path = after_fields(rec, 9)
-      status = classify(rec:sub(3, 4))
-      i = i + 1 -- skip the original path
-    elseif t == "u" then
-      path = after_fields(rec, 10)
-      status = { kind = "conflict", letter = "conflict" }
-    elseif t == "?" then
-      path = rec:sub(3)
-      status = { kind = "untracked", letter = "untracked" }
-    elseif t == "!" then
-      local p = rec:sub(3):gsub("/$", "")
-      ignored[abs(p)] = true
-    end
-    if path and status then
-      local is_dir = path:sub(-1) == "/"
-      local p = abs((path:gsub("/$", "")))
-      if is_dir and status.kind == "untracked" then
-        untracked_dirs[p] = true
-        dirs[p] = "untracked"
-      else
-        local cur = files[p]
-        if not cur or M.priority[status.kind] > M.priority[cur.kind] then
-          files[p] = status
-        end
+      for _, status in ipairs(classify(rec:sub(3, 4))) do
+        add(after_fields(rec, 8), status)
       end
-      mark_parents(p, status.kind)
+    elseif t == "2" then
+      i = i + 1 -- the next record is the original path
+      for _, status in ipairs(classify(rec:sub(3, 4))) do
+        add(after_fields(rec, 9), status, status.letter == "renamed" and records[i] or nil)
+      end
+    elseif t == "u" then
+      add(after_fields(rec, 10), { kind = "conflict", letter = "conflict" })
+    elseif t == "?" then
+      add(rec:sub(3), { kind = "untracked", letter = "untracked" })
+    elseif t == "!" then
+      ignored[abs((rec:sub(3):gsub("/$", "")))] = true
+    elseif t == "#" then
+      branch.name = rec:match("^# branch%.head (.*)") or branch.name
+      local ahead, behind = rec:match("^# branch%.ab %+(%d+) %-(%d+)")
+      if ahead then
+        branch.ahead, branch.behind = tonumber(ahead), tonumber(behind)
+      end
     end
     i = i + 1
   end
+  self.branch, self.changes = branch, changes
   self.files, self.dirs, self.ignored, self.untracked_dirs = files, dirs, ignored, untracked_dirs
 end
 
@@ -264,6 +273,70 @@ function Git:dir_status(path)
     return "untracked"
   end
   return nil
+end
+
+-- Changing the index -----------------------------------------------------------
+
+--- Run a git command in the work tree, then reload status.
+---@param cb fun(err: string?, out: string)
+function Git:_exec(args, stdin, cb)
+  local cmd = vim.list_extend({ "git", "--literal-pathspecs", "-C", self.toplevel }, args)
+  vim.system(cmd, { text = true, stdin = stdin }, vim.schedule_wrap(function(res)
+    local err = res.code ~= 0 and vim.trim(res.stderr .. "\n" .. res.stdout) or nil
+    cb(err, res.stdout)
+    self:_run()
+  end))
+end
+
+local from_stdin = { "--pathspec-from-file=-", "--pathspec-file-nul" }
+
+---@param changes JankGitChange[]
+function Git:stage(changes, cb)
+  local paths = vim.tbl_map(function(c)
+    return c.rel
+  end, changes)
+  self:_exec(vim.list_extend({ "add", "-A" }, from_stdin), table.concat(paths, "\0"), cb)
+end
+
+---@param changes JankGitChange[]
+function Git:unstage(changes, cb)
+  local paths = {}
+  for _, c in ipairs(changes) do
+    table.insert(paths, c.rel)
+    table.insert(paths, c.orig) -- nil unless renamed
+  end
+  self:_exec(vim.list_extend({ "reset", "-q" }, from_stdin), table.concat(paths, "\0"), cb)
+end
+
+function Git:commit(message, cb)
+  self:_exec({ "commit", "--cleanup=whitespace", "-F", "-" }, message, cb)
+end
+
+function Git:is_merging()
+  return fs.exists(self.gitdir .. "/MERGE_HEAD")
+end
+
+--- The message git prepared for the merge or cherry-pick in progress, if any.
+---@return string[]
+function Git:prepared_message()
+  local path = self.gitdir .. "/MERGE_MSG"
+  if not fs.exists(path) then
+    return {}
+  end
+  return vim.tbl_filter(function(l)
+    return l:sub(1, 1) ~= "#"
+  end, vim.fn.readfile(path))
+end
+
+--- Lines of a blob such as "HEAD:src/a.lua" or ":2:src/a.lua", or nil when
+--- it does not exist.
+---@return string[]?
+function Git:show(blob)
+  local res = vim.system({ "git", "-C", self.toplevel, "show", blob }, { text = true }):wait()
+  if res.code ~= 0 then
+    return nil
+  end
+  return vim.split((res.stdout:gsub("\n$", "")), "\n", { plain = true })
 end
 
 return M

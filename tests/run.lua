@@ -568,8 +568,205 @@ pt.setup({})
 wait(50)
 check("default h/l without remaps", (tmap("h") or ""):match("Collapse") ~= nil and (tmap("l") or ""):match("Expand") ~= nil)
 
+-- Source control ------------------------------------------------------------------------
+local g = vim.fn.tempname()
+vim.fn.mkdir(g, "p")
+g = vim.uv.fs_realpath(g)
+sh({ "git", "init", "-qb", "main" }, g)
+sh({ "git", "config", "user.email", "t@t" }, g)
+sh({ "git", "config", "user.name", "t" }, g)
+write(g .. "/file.txt", "one\ntwo\nthree")
+write(g .. "/old name.txt", "rename me\nplease")
+write(g .. "/gone.txt", "x")
+sh({ "git", "add", "." }, g)
+sh({ "git", "commit", "-qm", "init" }, g)
+sh({ "git", "mv", "old name.txt", "new name.txt" }, g)
+vim.uv.fs_unlink(g .. "/gone.txt")
+write(g .. "/file.txt", "one\nTWO\nthree")
+write(g .. "/[x].txt", "brackets") -- a glob, if paths were not taken literally
+write(g .. "/dir/a.txt", "a")
+
+local messages = {}
+local notify = vim.notify
+vim.notify = function(msg)
+  table.insert(messages, msg)
+end
+local function float()
+  local w = vim.api.nvim_get_current_win()
+  return vim.api.nvim_win_get_config(w).relative ~= "" and w or nil
+end
+local function float_lines()
+  return vim.tbl_map(vim.trim, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+end
+local function wait_lines(expected)
+  wait(2000, function()
+    return vim.deep_equal(float_lines(), expected)
+  end)
+  return vim.deep_equal(float_lines(), expected)
+end
+local function on(text)
+  for i, l in ipairs(float_lines()) do
+    if l == text then
+      return vim.api.nvim_win_set_cursor(0, { i, 0 })
+    end
+  end
+  error("no line " .. text .. "\n" .. table.concat(float_lines(), "\n"))
+end
+local function window_texts()
+  return vim.tbl_map(function(w)
+    return table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(w), 0, -1, false), "\n")
+  end, vim.api.nvim_tabpage_list_wins(0))
+end
+
+vim.cmd("OpenProject! " .. g)
+press("<Space>sc")
+check("<leader>sc opens a float", float() ~= nil)
+check("changes listed by section", wait_lines({
+  "Staged (1)", "R old name.txt → new name.txt",
+  "Changes (2)", "M file.txt", "D gone.txt",
+  "Untracked (2)", "? [x].txt", "? dir/",
+}), float_lines())
+check("branch in the title", vim.inspect(vim.api.nvim_win_get_config(0).title):find("main") ~= nil)
+on("? [x].txt")
+press("s")
+wait_lines({ "Staged (2)", "A [x].txt", "R old name.txt → new name.txt", "Changes (2)", "M file.txt", "D gone.txt", "Untracked (1)", "? dir/" })
+check("s stages a file", sh({ "git", "diff", "--cached", "--name-only" }, g) == "[x].txt\nnew name.txt\nold name.txt\n"
+  or sh({ "git", "diff", "--cached", "--name-only" }, g) == "[x].txt\nnew name.txt\n", float_lines())
+check("cursor stays in the section", vim.trim(vim.api.nvim_get_current_line()) == "? dir/", vim.api.nvim_get_current_line())
+on("Changes (2)")
+press("s")
+check("s on a heading stages the section", wait_lines({
+  "Staged (4)", "A [x].txt", "M file.txt", "D gone.txt", "R old name.txt → new name.txt", "Untracked (1)", "? dir/",
+}), float_lines())
+on("R old name.txt → new name.txt")
+press("u")
+check("u unstages both halves of a rename", wait_lines({
+  "Staged (3)", "A [x].txt", "M file.txt", "D gone.txt",
+  "Changes (1)", "D old name.txt", "Untracked (2)", "? dir/", "? new name.txt",
+}), float_lines())
+press("U")
+wait(1000, function() return not float_lines()[1]:find("Staged") end)
+press("c")
+check("commit refused with nothing staged", messages[#messages]:find("nothing is staged") ~= nil, messages)
+press("S")
+check("S stages everything", wait_lines({
+  "Staged (5)", "A [x].txt", "A dir/a.txt", "M file.txt", "D gone.txt", "R old name.txt → new name.txt",
+}), float_lines())
+write(g .. "/file.txt", "one\nTWO\nTHREE")
+press("R")
+wait(1000, function() return vim.tbl_contains(float_lines(), "Changes (1)") end)
+
+-- diffs
+local tabs = #vim.api.nvim_list_tabpages()
+on("M file.txt") -- the staged one comes first
+press("d")
+wait(100)
+check("staged diff: HEAD and index", vim.deep_equal(window_texts(), { "one\ntwo\nthree", "one\nTWO\nthree" }), window_texts())
+check("diff has its own tab, without the sidebar", #vim.api.nvim_list_tabpages() == tabs + 1 and #view.panels() == 0)
+check("cursor on the first change", vim.api.nvim_win_get_cursor(0)[1] == 2)
+press("q")
+wait(100)
+check("closing the diff brings the list back", float() ~= nil and #vim.api.nvim_list_tabpages() == tabs)
+vim.api.nvim_win_set_cursor(0, { 8, 0 })
+press("d")
+wait(100)
+check("unstaged diff: index and file", vim.deep_equal(window_texts(), { "one\nTWO\nthree", "one\nTWO\nTHREE" }), window_texts())
+check("diffed file is the real one", vim.api.nvim_buf_get_name(0) == g .. "/file.txt" and vim.wo.diff)
+check("diffed file is not an open file", not vim.bo.buflisted)
+vim.cmd("quit")
+wait(100)
+check(":q in one side closes the diff", float() ~= nil and #vim.api.nvim_list_tabpages() == tabs)
+check("diffed file closed again", vim.fn.bufexists(g .. "/file.txt") == 0)
+vim.api.nvim_win_set_cursor(0, { 8, 0 })
+press("<CR>")
+check("<CR> opens the file", float() == nil and vim.api.nvim_buf_get_name(0) == g .. "/file.txt" and not vim.wo.diff)
+check("opened file is listed", vim.bo.buflisted)
+
+-- commit
+press("<Space>sc")
+wait(100)
+press("c")
+check("commit window", vim.bo.filetype == "gitcommit" and float() ~= nil)
+vim.api.nvim_buf_set_lines(0, 0, -1, false, { "#12 a draft" })
+press("q")
+wait(100)
+check("cancel goes back without committing", vim.bo.filetype == "jank" and sh({ "git", "log", "--format=%s" }, g) == "init\n")
+press("c")
+check("draft kept", vim.api.nvim_get_current_line() == "#12 a draft")
+vim.cmd("wq")
+check("commit clears the staged section", wait_lines({ "Changes (1)", "M file.txt" }), float_lines())
+check("committed with the message", sh({ "git", "log", "-1", "--format=%s" }, g) == "#12 a draft\n")
+check(":wq only closed the commit window", #view.panels() == 2 and require("jank.view.editor").target_win() ~= nil)
+write(g .. "/.git/hooks/pre-commit", "#!/bin/sh\necho hook says no\nexit 1")
+vim.uv.fs_chmod(g .. "/.git/hooks/pre-commit", 493)
+press("S")
+wait_lines({ "Staged (1)", "M file.txt" })
+press("c")
+vim.api.nvim_buf_set_lines(0, 0, -1, false, { "kept" })
+press("<CR>")
+wait(1000, function() return messages[#messages]:find("hook says no") ~= nil end)
+check("failed commit reported", messages[#messages]:find("hook says no") ~= nil, messages)
+press("c")
+check("message survives a failed commit", vim.api.nvim_get_current_line() == "kept")
+vim.uv.fs_unlink(g .. "/.git/hooks/pre-commit")
+press("<CR>")
+check("clean list", wait_lines({ "No changes" }), float_lines())
+
+-- commands that switch buffers go to the editor
+vim.cmd("edit " .. vim.fn.fnameescape(g .. "/new name.txt"))
+wait(100)
+check(":e in the list opens in the editor", float() == nil and vim.api.nvim_buf_get_name(0) == g .. "/new name.txt", vim.api.nvim_buf_get_name(0))
+
+-- merge
+sh({ "git", "checkout", "-qb", "other" }, g)
+write(g .. "/file.txt", "theirs\nTWO\n1\n2\n3\n4\nTHREE\ntheirs end")
+sh({ "git", "commit", "-qam", "theirs" }, g)
+sh({ "git", "checkout", "-q", "main" }, g)
+write(g .. "/file.txt", "ours\nTWO\n1\n2\n3\n4\nTHREE\nours end")
+sh({ "git", "commit", "-qam", "ours" }, g)
+vim.system({ "git", "merge", "other" }, { cwd = g }):wait()
+press("<Space>sc")
+check("conflict listed", wait_lines({ "Conflicts (1)", "! file.txt" }), float_lines())
+press("c")
+check("commit refused with conflicts", messages[#messages]:find("conflicts first") ~= nil)
+next_confirm = 2
+press("s")
+wait(300)
+check("staging conflict markers asks first", float_lines()[1] == "Conflicts (1)")
+press("d")
+wait(100)
+local texts = window_texts()
+check("merge view: ours, file, theirs", #texts == 3 and texts[1] == "ours\nTWO\n1\n2\n3\n4\nTHREE\nours end"
+  and texts[2]:find("<<<<<<<") ~= nil and texts[3] == "theirs\nTWO\n1\n2\n3\n4\nTHREE\ntheirs end", texts)
+press("<Space>co")
+press("<Space>cb")
+check("conflicts resolved", window_texts()[2] == "ours\nTWO\n1\n2\n3\n4\nTHREE\nours end\ntheirs end", window_texts()[2])
+vim.cmd("write")
+press("<Space>sc")
+wait(100)
+check("<leader>sc in the diff goes back to the list", float() ~= nil and #vim.api.nvim_list_tabpages() == tabs)
+on("! file.txt")
+press("s")
+wait_lines({ "Staged (1)", "M file.txt" })
+press("c")
+check("merge message prepared", vim.api.nvim_get_current_line():find("Merge branch") ~= nil)
+press("<CR>")
+wait_lines({ "No changes" })
+check("merge committed", #vim.split(vim.trim(sh({ "git", "log", "-1", "--format=%P" }, g)), " ") == 2)
+press("<Space>sc")
+wait(50)
+check("<leader>sc closes the list", float() == nil)
+vim.cmd("OpenProject! " .. plain)
+press("<Space>sc")
+check("outside git", wait_lines({ "Not a git repository" }), float_lines())
+vim.cmd("CloseProject")
+wait(50)
+check("closing the project closes the list", float() == nil)
+check("no unexpected messages", #vim.tbl_filter(function(m) return m:find("handler failed") end, messages) == 0, messages)
+vim.notify = notify
+
 -- help docs (tags built by plugin/jank.lua)
-for _, tag in ipairs({ "jank", "jank-keys", ":OpenProject", ":ProjectFocus", "jank.setup()", "jank-jankfolder", "jank-config-show_hidden", "jank.actions.rename()" }) do
+for _, tag in ipairs({ "jank", "jank-keys", ":OpenProject", ":ProjectFocus", ":ProjectSourceControl", "jank-source-control", "jank.setup()", "jank-jankfolder", "jank-config-show_hidden", "jank.actions.rename()" }) do
   local ok = pcall(vim.cmd, "help " .. tag)
   check(":help " .. tag, ok)
   pcall(vim.cmd, "helpclose")

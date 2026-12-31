@@ -2,8 +2,9 @@
 
                                                                         *jank*
 Jank opens a project in a sidebar next to the editor: a project tree and a
-list of open files, in stacked panels you can split and switch. It reads only
-the filesystem and git, so it works the same for every language. Pure Lua, no
+list of open files, in stacked panels you can split and switch. A floating
+window handles source control (|jank-source-control|). Jank needs only the
+filesystem and git, so it works the same for every language. Pure Lua, no
 dependencies, Neovim 0.12+.
 
 ==============================================================================
@@ -21,6 +22,7 @@ CONTENTS                                                       *jank-contents*
  10. Lua API ..................................... |jank-api|
  11. Writing views ............................... |jank-views|
  12. Events ...................................... |jank-events|
+ 13. Source control .............................. |jank-source-control|
 
 ==============================================================================
 1. QUICK START                                               *jank-quickstart*
@@ -64,6 +66,11 @@ Press `g?` in any panel to list its keys.
                         "buffers") with the cursor on the current file. From
                         that panel, jump back to the editor. Mapped to
                         <leader><leader> by default.
+
+                                                       *:ProjectSourceControl*
+:ProjectSourceControl   Open the source control window, or close it when it
+                        is open. In a diff, go back to it. Mapped to
+                        <leader>sc by default. See |jank-source-control|.
 
 ==============================================================================
 3. DEFAULT KEYS                                                    *jank-keys*
@@ -120,6 +127,36 @@ Every panel ~
                                                             *jank-keys-global*
 Anywhere, while a project is open ~
   <leader><leader>      Jump to the open files list, or back (|:ProjectFocus|)
+  <leader>sc            Open or close the source control window
+                        (|:ProjectSourceControl|)
+
+                                                    *jank-keys-source_control*
+Source control window ~
+  s                     Stage the file; on a heading, the whole section
+  u                     Unstage the file or section
+  S  U                  Stage or unstage everything
+  c                     Commit the staged changes
+  d                     Diff side by side, or merge a conflict
+  <CR> o                Open the file in the editor
+  R                     Refresh
+  q <Esc>               Close
+  g?                    Show these keys
+
+                                                            *jank-keys-commit*
+Commit message ~
+  <CR>                  Commit (in normal mode; |:w| does the same)
+  q                     Cancel, keeping the text for the next time
+
+                                                              *jank-keys-diff*
+Read-only side of a diff ~
+  q                     Close the diff
+
+                                                             *jank-keys-merge*
+File in the merge view ~
+  <leader>co            Resolve the conflict under the cursor with our side
+  <leader>ct            ... with their side
+  <leader>cb            ... with both sides, ours first
+  ]x  [x                Next or previous conflict
 
 ==============================================================================
 4. THE SIDEBAR AND ITS PANELS                                    *jank-panels*
@@ -227,12 +264,14 @@ jank.setup({opts})
     git = {
       enabled = true,       Git markers, inside a git work tree only.
       symbols = { conflict = "!", modified = "M", added = "A",
-                  renamed = "R", untracked = "?", directory = "●" },
+                  deleted = "D", renamed = "R", untracked = "?",
+                  directory = "●" },
       colors = {},          e.g. { unstaged = "#e5c07b" }; keys: conflict,
                             unstaged, staged, untracked, ignored.
     }
                                                     *jank-config-keymaps*
-    keymaps = {             Groups `global`, `panel`, `tree`, `buffers`.
+    keymaps = {             Groups `global`, `panel`, `tree`, `buffers`,
+                            `source_control`, `commit`, `diff`, `merge`.
                             Each action takes a key, a list of keys, or
                             false. "{left}" / "{right}" mean your own
                             movement keys (|jank-keys-movement|). Example: >lua
@@ -299,6 +338,8 @@ jank.set_panel_view({view}) Like |:ProjectPanel|.
 jank.close_panel()          Like |:ProjectPanelClose|.
                                                             *jank.focus_view()*
 jank.focus_view({view})     Like |:ProjectFocus|.
+                                                       *jank.source_control()*
+jank.source_control()       Like |:ProjectSourceControl|.
 
                                                     *jank-actions* *jank.actions*
 `jank.actions.{name}(node_or_path)` runs a tree action. The argument is a tree
@@ -350,5 +391,33 @@ Other plugins can add views that panels show: >lua
 `open_file`, `close_buffer`. `opened`, `closed` and `changed` also fire
 |User| autocmds `JankOpened`, `JankClosed` and `JankChanged`, with
 `data.root`.
+
+==============================================================================
+13. SOURCE CONTROL                                       *jank-source-control*
+
+`<leader>sc` opens a floating window that lists every change in the git work
+tree under Conflicts, Staged, Changes and Untracked. The title shows the
+branch and how far it is ahead (↑) or behind (↓) its upstream. Keys:
+|jank-keys-source_control|.
+
+Commit ~
+`c` opens a window for the message. Write it (|:w| or `<CR>`) to commit. A
+cancelled or failed commit keeps the message for the next time.
+
+Diff ~
+`d` opens the change side by side in its own tab, without the sidebar. |]c|
+and |[c| jump between changes.
+  staged change         HEAD | staged
+  other changes         staged | working tree
+The working tree side is the file itself, so you can edit it. Close any side
+to return to the list.
+
+Merge ~                                                           *jank-merge*
+`d` on a conflict shows our side, the file with its conflict markers, and
+their side. Resolve each conflict in the middle window (|jank-keys-merge|) or
+edit it by hand, save, press `<leader>sc` to return to the list and `s` to
+stage the file. Once every conflict is staged, `c` commits the merge with the
+message git prepared. During a rebase git swaps the sides: "ours" is the
+branch you are rebasing onto.
 
  vim:tw=78:ts=8:ft=help:norl:

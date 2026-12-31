@@ -158,6 +158,7 @@ function M.open(path, how, panel_win)
   end
   local buf = vim.fn.bufnr(path)
   if buf > 0 and vim.api.nvim_buf_is_loaded(buf) then
+    vim.bo[buf].buflisted = true -- the diff view loads files unlisted
     if buf ~= vim.api.nvim_win_get_buf(win) then
       M.show_buf(win, buf)
     end
