@@ -86,7 +86,7 @@ Project tree ~
   <C-x>                 Open in a horizontal split
   <C-v>                 Open in a vertical split
   <C-t>                 Open in a new tab
-  {right} <Right>       Expand directory
+  {right} <Right>       Expand directory, or open file
   {left} <Left>         Collapse directory, or go to the parent
   W                     Collapse all directories
   a                     Create a file here (end the name with / for a
@@ -309,7 +309,7 @@ node, an absolute path, or nil for the project root.
   *jank.actions.open_split()*     open_split(target)
   *jank.actions.open_vsplit()*    open_vsplit(target)
   *jank.actions.open_tab()*       open_tab(target)
-  *jank.actions.expand()*         expand(target)
+  *jank.actions.expand()*         expand(target)  a file opens in the editor
   *jank.actions.collapse()*       collapse(target)
   *jank.actions.toggle()*         toggle(target)
   *jank.actions.collapse_all()*   collapse_all()
