@@ -27,7 +27,7 @@ The help tags are built the first time the plugin loads.
 | `:ProjectPanel [view]` | Show `tree` or `buffers` in the current panel. |
 | `:ProjectPanelSplit [view]` | Split the current panel and show a view below it. |
 | `:ProjectPanelClose` | Close the current panel. |
-| `:ProjectFocus [view]` | Jump to the open files list (or a view) on the current file, or back. Mapped to `<leader><Tab>`. |
+| `:ProjectFocus [view]` | Jump to the open files list (or a view) on the current file, or back. Mapped to `<leader><leader>`. |
 
 ## Highlights
 

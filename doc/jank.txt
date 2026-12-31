@@ -63,7 +63,7 @@ Press `g?` in any panel to list its keys.
 :ProjectFocus [view]    Jump to the panel showing [view] (default
                         "buffers") with the cursor on the current file. From
                         that panel, jump back to the editor. Mapped to
-                        <leader><Tab> by default.
+                        <leader><leader> by default.
 
 ==============================================================================
 3. DEFAULT KEYS                                                    *jank-keys*
@@ -119,7 +119,7 @@ Every panel ~
 
                                                             *jank-keys-global*
 Anywhere, while a project is open ~
-  <leader><Tab>         Jump to the open files list, or back (|:ProjectFocus|)
+  <leader><leader>      Jump to the open files list, or back (|:ProjectFocus|)
 
 ==============================================================================
 4. THE SIDEBAR AND ITS PANELS                                    *jank-panels*
